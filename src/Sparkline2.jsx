@@ -1,8 +1,11 @@
 import React, { memo, useMemo } from "react";
 
-function MiniSparklineBase({
+const VIEWPORT_HEIGHT = 200;
+
+function MiniSparkline({
   data,
-  widthRatio = 4,
+  width = 400,
+  height = 100,
   stroke = "currentColor",
   strokeWidth = 1.5,
   minY,
@@ -10,81 +13,45 @@ function MiniSparklineBase({
   padding = 0,
   background = "transparent",
 }) {
-  const VIEWPORT_HEIGHT = 200;
-  const VIEWPORT_WIDTH = VIEWPORT_HEIGHT * widthRatio;
+  const VIEWPORT_WIDTH = VIEWPORT_HEIGHT * (width / height);
 
   const pathD = useMemo(() => {
     if (!Array.isArray(data) || data.length === 0) return "";
 
-    // Precompute numeric data once
-    let hasValid = false;
-    let yMin = minY;
-    let yMax = maxY;
-    const vals = new Float64Array(data.length);
-    for (let i = 0; i < data.length; i++) {
-      const v = data[i];
-      vals[i] = typeof v === "number" && Number.isFinite(v) ? v : NaN;
-      if (!Number.isNaN(vals[i])) {
-        if (!hasValid) {
-          hasValid = true;
-          if (yMin === undefined) yMin = vals[i];
-          if (yMax === undefined) yMax = vals[i];
-        } else {
-          if (yMin === undefined || vals[i] < yMin) yMin = vals[i];
-          if (yMax === undefined || vals[i] > yMax) yMax = vals[i];
-        }
-      }
-    }
-    if (!hasValid) return "";
-
-    const effPad = padding + strokeWidth * 1.5;
+    const effPad = padding + strokeWidth;
     const innerW = VIEWPORT_WIDTH - effPad * 2;
     const innerH = VIEWPORT_HEIGHT - effPad * 2;
-    const range = yMax - yMin || 1;
+    const range = maxY - minY || 1;
     const stepX = data.length > 1 ? innerW / (data.length - 1) : innerW;
 
     let d = "";
     let started = false;
-    let prevIn = false;
-    let prevX = 0;
-    let prevY = 0;
 
-    for (let i = 0; i < vals.length; i++) {
-      const v = vals[i];
-      if (Number.isNaN(v)) {
-        started = false;
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i];
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        started = false; // break line
         continue;
       }
 
-      const inRange = v >= yMin && v <= yMax;
       const x = effPad + (data.length === 1 ? innerW / 2 : i * stepX);
-      const y = effPad + innerH * (1 - (v - yMin) / range);
+      const y = effPad + innerH * (1 - (v - minY) / range);
 
-      if (i > 0) {
-        // both out-of-range → skip segment
-        if (!(inRange === false && prevIn === false)) {
-          if (!started) {
-            d += `M${prevX.toFixed(2)},${prevY.toFixed(2)} `;
-            started = true;
-          }
-          d += `L${x.toFixed(2)},${y.toFixed(2)} `;
-        } else {
-          started = false;
-        }
+      if (!started) {
+        d += `M${x.toFixed(2)},${y.toFixed(2)} `;
+        started = true;
+      } else {
+        d += `L${x.toFixed(2)},${y.toFixed(2)} `;
       }
-
-      prevX = x;
-      prevY = y;
-      prevIn = inRange;
     }
 
     return d;
-  }, [data, widthRatio, strokeWidth, minY, maxY, padding]);
+  }, [data, padding, strokeWidth, VIEWPORT_WIDTH, maxY, minY]);
 
   return (
     <svg
-      width={VIEWPORT_WIDTH}
-      height={VIEWPORT_HEIGHT}
+      width={width}
+      height={height}
       viewBox={`0 0 ${VIEWPORT_WIDTH} ${VIEWPORT_HEIGHT}`}
       style={{ background }}
     >
@@ -102,4 +69,4 @@ function MiniSparklineBase({
   );
 }
 
-export default memo(MiniSparklineBase);
+export default memo(MiniSparkline);
