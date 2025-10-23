@@ -1,6 +1,6 @@
-import React from "react";
+import React, { memo, useMemo } from "react";
 
-export default function MiniSparkline({
+function MiniSparklineBase({
   data,
   widthRatio = 4,
   stroke = "currentColor",
@@ -13,65 +13,73 @@ export default function MiniSparkline({
   const VIEWPORT_HEIGHT = 200;
   const VIEWPORT_WIDTH = VIEWPORT_HEIGHT * widthRatio;
 
-  if (!Array.isArray(data) || data.length === 0) {
-    return (
-      <svg
-        width={VIEWPORT_WIDTH}
-        height={VIEWPORT_HEIGHT}
-        viewBox={`0 0 ${VIEWPORT_WIDTH} ${VIEWPORT_HEIGHT}`}
-        style={{ background }}
-      />
-    );
-  }
+  const pathD = useMemo(() => {
+    if (!Array.isArray(data) || data.length === 0) return "";
 
-  const values = data.map((v) =>
-    typeof v === "number" && Number.isFinite(v) ? v : NaN
-  );
-  const validValues = values.filter((v) => !Number.isNaN(v));
-  const yMin = minY ?? Math.min(...validValues);
-  const yMax = maxY ?? Math.max(...validValues);
+    // Precompute numeric data once
+    let hasValid = false;
+    let yMin = minY;
+    let yMax = maxY;
+    const vals = new Float64Array(data.length);
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i];
+      vals[i] = typeof v === "number" && Number.isFinite(v) ? v : NaN;
+      if (!Number.isNaN(vals[i])) {
+        if (!hasValid) {
+          hasValid = true;
+          if (yMin === undefined) yMin = vals[i];
+          if (yMax === undefined) yMax = vals[i];
+        } else {
+          if (yMin === undefined || vals[i] < yMin) yMin = vals[i];
+          if (yMax === undefined || vals[i] > yMax) yMax = vals[i];
+        }
+      }
+    }
+    if (!hasValid) return "";
 
-  const effectivePadding = padding + strokeWidth * 1.5;
-  const innerWidth = VIEWPORT_WIDTH - effectivePadding * 2;
-  const innerHeight = VIEWPORT_HEIGHT - effectivePadding * 2;
-  const yRange = yMax - yMin || 1;
-  const stepX = data.length > 1 ? innerWidth / (data.length - 1) : innerWidth;
+    const effPad = padding + strokeWidth * 1.5;
+    const innerW = VIEWPORT_WIDTH - effPad * 2;
+    const innerH = VIEWPORT_HEIGHT - effPad * 2;
+    const range = yMax - yMin || 1;
+    const stepX = data.length > 1 ? innerW / (data.length - 1) : innerW;
 
-  const points = values.map((v, i) => {
-    const x =
-      effectivePadding + (data.length === 1 ? innerWidth / 2 : i * stepX);
-    if (Number.isNaN(v)) return { x, y: null, inRange: false };
+    let d = "";
+    let started = false;
+    let prevIn = false;
+    let prevX = 0;
+    let prevY = 0;
 
-    const inRange = v >= yMin && v <= yMax;
-    const y = effectivePadding + innerHeight * (1 - (v - yMin) / yRange);
-    return { x, y, inRange };
-  });
+    for (let i = 0; i < vals.length; i++) {
+      const v = vals[i];
+      if (Number.isNaN(v)) {
+        started = false;
+        continue;
+      }
 
-  let pathD = "";
-  let started = false;
+      const inRange = v >= yMin && v <= yMax;
+      const x = effPad + (data.length === 1 ? innerW / 2 : i * stepX);
+      const y = effPad + innerH * (1 - (v - yMin) / range);
 
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    const next = points[i + 1];
-    if (!next) break;
+      if (i > 0) {
+        // both out-of-range → skip segment
+        if (!(inRange === false && prevIn === false)) {
+          if (!started) {
+            d += `M${prevX.toFixed(2)},${prevY.toFixed(2)} `;
+            started = true;
+          }
+          d += `L${x.toFixed(2)},${y.toFixed(2)} `;
+        } else {
+          started = false;
+        }
+      }
 
-    // Skip if both p and next are invalid or out-of-range
-    const bothInvisible =
-      (!p.inRange && !next.inRange) || p.y == null || next.y == null;
-    if (bothInvisible) {
-      started = false;
-      continue;
+      prevX = x;
+      prevY = y;
+      prevIn = inRange;
     }
 
-    // Start new subpath if not started
-    if (!started) {
-      pathD += `M ${p.x.toFixed(2)} ${p.y.toFixed(2)} `;
-      started = true;
-    }
-
-    // Always connect to next (even if one is out of range)
-    pathD += `L ${next.x.toFixed(2)} ${next.y.toFixed(2)} `;
-  }
+    return d;
+  }, [data, widthRatio, strokeWidth, minY, maxY, padding]);
 
   return (
     <svg
@@ -80,14 +88,18 @@ export default function MiniSparkline({
       viewBox={`0 0 ${VIEWPORT_WIDTH} ${VIEWPORT_HEIGHT}`}
       style={{ background }}
     >
-      <path
-        d={pathD.trim()}
-        fill="none"
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {pathD && (
+        <path
+          d={pathD}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
     </svg>
   );
 }
+
+export default memo(MiniSparklineBase);
