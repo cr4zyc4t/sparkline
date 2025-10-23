@@ -61,7 +61,7 @@ export default function MiniSparkline({
     const x = padding + (n === 1 ? innerWidth / 2 : i * stepX);
     let y;
     if (Number.isNaN(v)) {
-      y = padding + innerHeight / 2;
+      y = null; // invisible / missing point
     } else if (isFlat) {
       y = padding + innerHeight / 2;
     } else {
@@ -71,14 +71,17 @@ export default function MiniSparkline({
     return { x, y };
   });
 
-  const pathD = points
-    .map(
-      (p, i) =>
-        `${i === 0 ? "M" : "L"} ${Number(p.x.toFixed(2))} ${Number(
-          p.y.toFixed(2)
-        )}`
-    )
-    .join(" ");
+  // Build path string, skipping NaN (invisible) points, breaking the line when missing
+  let pathD = "";
+  let started = false;
+  points.forEach((p) => {
+    if (p.y == null) {
+      started = false; // break the line
+      return;
+    }
+    pathD += `${started ? "L" : "M"} ${p.x.toFixed(2)} ${p.y.toFixed(2)} `;
+    started = true;
+  });
 
   return (
     <svg
@@ -90,7 +93,7 @@ export default function MiniSparkline({
       style={{ background }}
     >
       <path
-        d={pathD}
+        d={pathD.trim()}
         fill="none"
         stroke={stroke}
         strokeWidth={strokeWidth}
@@ -102,5 +105,5 @@ export default function MiniSparkline({
 }
 
 // Usage examples:
-// <MiniSparkline data={[5, 6, 4, 8, 7, 9, 6]} widthRatio={5} stroke="#0ea5e9" strokeWidth={1.8} background="#f9fafb" />
-// <MiniSparkline data={[12, 40, 30, 90]} minY={0} maxY={100} widthRatio={3} background="rgba(0,0,0,0.05)" />
+// <MiniSparkline data={[5, 6, null, 8, 7, 9, 6]} widthRatio={5} stroke="#0ea5e9" strokeWidth={1.8} background="#f9fafb" />
+// <MiniSparkline data={[12, 40, undefined, 90]} minY={0} maxY={100} widthRatio={3} background="rgba(0,0,0,0.05)" />
