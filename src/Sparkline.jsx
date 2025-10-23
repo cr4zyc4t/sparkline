@@ -48,8 +48,11 @@ export default function MiniSparkline({
   const yMin = typeof minY === "number" ? minY : computedMin;
   const yMax = typeof maxY === "number" ? maxY : computedMax;
 
-  const innerWidth = Math.max(0, VIEWPORT_WIDTH - padding * 2);
-  const innerHeight = Math.max(0, VIEWPORT_HEIGHT - padding * 2);
+  // Add small internal padding based on stroke width so lines at min/max are fully visible
+  const effectivePadding = padding + strokeWidth;
+
+  const innerWidth = Math.max(0, VIEWPORT_WIDTH - effectivePadding * 2);
+  const innerHeight = Math.max(0, VIEWPORT_HEIGHT - effectivePadding * 2);
 
   const yRange = yMax - yMin;
   const isFlat = Math.abs(yRange) < Number.EPSILON;
@@ -58,15 +61,15 @@ export default function MiniSparkline({
   const stepX = n > 1 ? innerWidth / (n - 1) : innerWidth;
 
   const points = values.map((v, i) => {
-    const x = padding + (n === 1 ? innerWidth / 2 : i * stepX);
+    const x = effectivePadding + (n === 1 ? innerWidth / 2 : i * stepX);
     let y;
     if (Number.isNaN(v)) {
       y = null; // invisible / missing point
     } else if (isFlat) {
-      y = padding + innerHeight / 2;
+      y = effectivePadding + innerHeight / 2;
     } else {
       const t = (v - yMin) / yRange;
-      y = padding + innerHeight * (1 - t);
+      y = effectivePadding + innerHeight * (1 - t);
     }
     return { x, y };
   });
